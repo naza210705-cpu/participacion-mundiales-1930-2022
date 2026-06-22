@@ -1,0 +1,295 @@
+---
+title: "Análisis Geográfico y Estadístico de las 20 Selecciones con Mayor Participación en los Mundiales de Fútbol (1930–2022)"
+author: "Fabricio Naranjo Zamora"
+format:  
+  dashboard:
+    orientation: rows
+    theme: cosmo
+editor: visual
+---
+
+```{r}
+#| label: Carga-Paquetes
+#| message: False
+#| warning: False
+
+
+# 1. Cargamos las librerías
+
+library(tidyverse)
+library(leaflet)
+library(plotly)
+library(DT)
+library(bslib)
+
+```
+
+```{r}
+#| label: Lectura-csv
+#| message: False
+#| warning: False
+
+
+
+# 2. Leemos el archivo original
+datos_originales <- read_csv("tournament-appearances.csv")
+```
+
+
+
+```{r}
+#| label: Traduccion
+#| message: False
+#| warning: False
+
+
+# 3. Traducimos los nombres de los países al español y unificamos Alemania
+datos_traducidos <- datos_originales %>%
+  mutate(team_name = case_when(
+    team_name %in% c("Germany", "West Germany") ~ "Alemania",
+    team_name == "Brazil"        ~ "Brasil",
+    team_name == "Italy"         ~ "Italia",
+    team_name == "Mexico"        ~ "México",
+    team_name == "France"        ~ "Francia",
+    team_name == "Spain"         ~ "España",
+    team_name == "England"       ~ "Inglaterra",
+    team_name == "Belgium"       ~ "Bélgica",
+    team_name == "Sweden"        ~ "Suecia",
+    team_name == "Switzerland"   ~ "Suiza",
+    team_name == "United States" ~ "Estados Unidos",
+    team_name == "Netherlands"  ~ "Países Bajos",
+    team_name == "South Korea"   ~ "Corea del Sur",
+    team_name == "Hungary"       ~ "Hungría",
+    team_name == "Poland"        ~ "Polonia",
+    TRUE ~ team_name
+  )) %>%
+  group_by(team_name) %>%
+  summarise(appearances = sum(appearances), .groups = 'drop')
+```
+
+
+```{r}
+#| label: Cordenadas
+#| message: False
+#| warning: False
+
+
+# 4. Lista con las coordenadas asignadas a los nombres en español
+coordenadas_paises <- tibble(
+  team_name = c("Brasil", "Argentina", "Italia", "México", "Francia", "España", 
+                "Inglaterra", "Bélgica", "Uruguay", "Suecia", "Suiza", 
+                "Estados Unidos", "Países Bajos", "Corea del Sur", "Alemania", 
+                "Yugoslavia", "Chile", "Hungría", "Polonia"),
+  lat = c(-14.2350, -38.4161, 41.8719, 23.6345, 46.2276, 40.4637, 
+          55.3781, 50.5039, -32.5228, 60.1282, 46.8182, 
+          37.0902, 52.1326, 35.9078, 51.1657, 
+          44.7866, -35.6751, 47.1625, 51.9194),
+  lng = c(-51.9253, -63.6167, 12.5674, -102.5528, 2.2137, -3.7492, 
+          -3.4360, 4.4699, -55.7658, 18.6435, 8.2275, 
+          -95.7129, 5.2913, 127.7669, 10.4515, 
+          20.4489, -71.5430, 19.5033, 19.1451)
+)
+```
+
+
+```{r}
+#| label: Combinacion
+#| message: False
+#| warning: False
+
+
+# 5. Combinamos los datos traducidos con las coordenadas
+datos_finales <- datos_traducidos %>%
+  left_join(coordenadas_paises, by = "team_name") %>%
+  filter(!is.na(lat))
+```
+
+```{r}
+#| label: variables
+#| message: False
+#| warning: False
+
+
+# 6. Calculamos las variables para las cajas de valor
+total_paises    <- nrow(datos_finales)
+max_apariciones <- max(datos_finales$appearances)
+pais_lider      <- datos_finales %>% 
+  arrange(desc(appearances)) %>% 
+  slice(1) %>% 
+  pull(team_name)
+```
+
+## Fila 1 - Cajas de Valor {height=50% orientation="columns"}
+
+### Países en el Historial {.valuebox}
+
+```{r}
+#| label: Cajas-de-valor
+#| message: False
+#| warning: False
+
+
+value_box(
+  title = "Países en el Historial",
+  value = total_paises,
+  showcase = bsicons::bs_icon("globe"),
+  theme = "primary"
+)
+
+value_box(
+  title = "Máximas Apariciones",
+  value = max_apariciones,
+  showcase = bsicons::bs_icon("trophy-fill"),
+  theme = "success"
+)
+
+value_box(
+  title = "País Líder",
+  value = pais_lider,
+  showcase = bsicons::bs_icon("star-fill"),
+  theme = "info"
+)
+```
+## Fila 2 - Distribución Geográfica y Estadísticas {height=80%}
+
+### Column - Izquierda (Mapa) {width=60%}
+
+#### Mapa de Apariciones por País
+
+```{r}
+#| label: Mapa
+#| message: False
+#| warning: False
+
+
+# 1. paleta de colores limpia (Amarillo a Azul)
+paleta_bonita <- colorNumeric(
+  palette = "YlGnBu", 
+  domain = datos_finales$appearances
+)
+
+# 2. Construcción del mapa con un mapa base detallado y exacto
+leaflet(datos_finales) %>%
+  # Cambiamos al mapa topográfico detallado de Esri
+  addProviderTiles(leaflet::providers$Esri.WorldTopoMap) %>%
+  
+  # Capa de puntos con efectos visuales
+  addCircleMarkers(
+    lng = ~lng, 
+    lat = ~lat,
+    radius = ~appearances * 0.9, 
+    color = "#2c3e50",      
+    fillColor = ~paleta_bonita(appearances),
+    fillOpacity = 0.85,
+    stroke = TRUE,
+    weight = 1.5,
+    
+    # Diseño limpio para la tarjeta emergente al hacer clic
+    popup = ~paste0(
+      "<div style='font-family: Arial, sans-serif; padding: 5px;'>",
+      "<h4 style='margin: 0 0 5px 0; color: #2c3e50;'>", team_name, "</h4>",
+      "<b>Apariciones históricas:</b> ", appearances,
+      "</div>"
+    )
+  ) %>%
+  
+  # Leyenda lateral
+  addLegend(
+    pal = paleta_bonita, 
+    values = ~appearances, 
+    title = "Total Apariciones",
+    position = "bottomright"
+  )
+```
+
+### Column - Derecha (Gráficos) {.tabset width=40%}
+
+#### Gráfico de Barras Histórico
+
+
+```{r}
+#| label: Grafico-1
+#| message: False
+#| warning: False
+
+
+g1 <- ggplot(datos_finales, aes(
+  x = reorder(team_name, appearances), 
+  y = appearances, 
+  fill = appearances,
+  text = paste("País:", team_name, "<br>Apariciones:", appearances)
+)) +
+  geom_col() +
+  coord_flip() + 
+  scale_fill_viridis_c(option = "mako", begin = 0.3, end = 0.8) +
+  theme_minimal() +
+  labs(
+    title = "Historial de Apariciones en Torneos por País",
+    x = "País o Equipo",
+    y = "Cantidad Total de Apariciones"
+  ) +
+  theme(legend.position = "none")
+
+
+plotly::ggplotly(g1, tooltip = "text")
+```
+
+#### Gráfico de Tendencia de Participación
+
+```{r}
+#| label: Grafico-2
+#| message: False
+#| warning: False
+
+
+g2 <- ggplot(datos_finales, aes(
+  x = reorder(team_name, appearances), 
+  y = appearances, 
+  group = 1,
+  text = paste("País:", team_name, "<br>Apariciones:", appearances)
+)) +
+  geom_line(color = "#2c3e50", size = 1) +
+  geom_point(color = "#16a085", size = 3) +
+  coord_flip() +
+  theme_minimal() +
+  labs(
+    title = "Tendencia y Distribución de Apariciones",
+    x = "País o Equipo",
+    y = "Cantidad de Apariciones"
+  )
+
+
+plotly::ggplotly(g2, tooltip = "text")
+```
+
+
+## Fila 3 - Tabla de Datos {height=30%}
+
+### Tabla de Datos Completa
+
+```{r}
+#| label: Tabla-de-datos
+#| message: False
+#| warning: False
+
+
+datatable(
+  datos_finales %>% select(team_name, appearances),
+  colnames = c("País o Equipo", "Cantidad de Apariciones"),
+  options = list(
+    pageLength = 5,
+    dom = 'ftp',
+    language = list(url = '//cdn.datatables.net/plug-ins/1.10.11/i18n/Spanish.json')
+  ),
+  rownames = FALSE
+)
+```
+
+
+
+
+
+
+
+
+
